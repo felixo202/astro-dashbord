@@ -1,6 +1,16 @@
 import { Body, GeoVector, Illumination, MoonPhase, Observer } from 'astronomy-engine'
 import type { GeoLocation } from './astronomy'
-import { AU_KM, computeRiseTransitSet, toObserver, type RiseTransitSet, type TwilightTimes } from './astronomy'
+import {
+  AU_KM,
+  computeAltitudeCurve,
+  computeRiseTransitSet,
+  computeVisibilityWindow,
+  toObserver,
+  type AltitudeSample,
+  type RiseTransitSet,
+  type TwilightTimes,
+  type VisibilityWindow,
+} from './astronomy'
 
 export type MoonPhaseName =
   | 'Neumond'
@@ -43,6 +53,10 @@ export interface MoonData {
   distanceAu: number
   distanceKm: number
   riseTransitSet: RiseTransitSet
+  /** Fenster, in dem der Mond während der dargestellten Nacht über dem Horizont steht. */
+  horizonWindow: VisibilityWindow | null
+  /** Höhenkurve über den horizonWindow-Zeitraum, für einen kontinuierlichen Verlaufsbalken. */
+  altitudeCurve: AltitudeSample[]
 }
 
 export function computeMoonData(location: GeoLocation, twilight: TwilightTimes, now: Date): MoonData {
@@ -54,6 +68,10 @@ export function computeMoonData(location: GeoLocation, twilight: TwilightTimes, 
 
   const searchFrom = twilight.sunset ?? now
   const riseTransitSet = computeRiseTransitSet(Body.Moon, observer, searchFrom)
+  const horizonWindow = computeVisibilityWindow(Body.Moon, observer, twilight.sunset, twilight.sunrise, 0)
+  const altitudeCurve = horizonWindow
+    ? computeAltitudeCurve(Body.Moon, observer, horizonWindow.start, horizonWindow.end)
+    : []
 
   return {
     phaseAngleDeg,
@@ -63,5 +81,7 @@ export function computeMoonData(location: GeoLocation, twilight: TwilightTimes, 
     distanceAu,
     distanceKm: distanceAu * AU_KM,
     riseTransitSet,
+    horizonWindow,
+    altitudeCurve,
   }
 }

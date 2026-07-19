@@ -74,7 +74,7 @@ function App() {
 
       <main className="max-w-6xl mx-auto px-4 md:px-8 py-10 space-y-16">
         <DistanceStrip snapshots={snapshots} sunAu={sunAu} date={date} isLive={isLive} onSelectPlanet={setSelectedPlanetId} />
-        <NightTimeline nightData={nightData} liveNow={liveNow} isLive={isLive} />
+        <NightTimeline nightData={nightData} moon={moonData} liveNow={liveNow} isLive={isLive} />
         <MoonCard moon={moonData} />
         <WeatherStrip location={location} twilight={nightData.twilight} referenceDate={date} />
         <PlanetTable snapshots={snapshots} isLive={isLive} onSelectPlanet={setSelectedPlanetId} />

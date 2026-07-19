@@ -1,10 +1,13 @@
-import { useMemo } from 'react'
-import type { AltitudeSample, NightData } from '../lib/astronomy'
+import { useMemo, type ReactNode } from 'react'
+import type { AltitudeSample, NightData, RiseTransitSet, VisibilityWindow } from '../lib/astronomy'
+import type { MoonData } from '../lib/moon'
 import { formatTime } from '../lib/format'
 import { PlanetGlyph } from './PlanetGlyph'
+import { MoonPhaseIcon } from './MoonPhaseIcon'
 
 interface NightTimelineProps {
   nightData: NightData
+  moon: MoonData
   liveNow: Date
   isLive: boolean
 }
@@ -40,6 +43,69 @@ function altitudeGradient(samples: AltitudeSample[], colorVar: string, barStart:
 const REASON_NEAR_SUN = 'Sonnennähe – im Streulicht der Sonne'
 const REASON_NEVER_RISES = 'geht in dieser Nacht nicht auf'
 
+interface TimelineRowProps {
+  glyph: ReactNode
+  label: string
+  colorVar: string
+  horizonWindow: VisibilityWindow | null
+  altitudeCurve: AltitudeSample[]
+  riseTransitSet: RiseTransitSet
+  unavailableReason: string
+  start: number
+  end: number
+}
+
+function TimelineRow({
+  glyph,
+  label,
+  colorVar,
+  horizonWindow,
+  altitudeCurve,
+  riseTransitSet,
+  unavailableReason,
+  start,
+  end,
+}: TimelineRowProps) {
+  const barStart = horizonWindow ? horizonWindow.start.getTime() : 0
+  const barEnd = horizonWindow ? horizonWindow.end.getTime() : 0
+  return (
+    <div className="relative flex items-center h-12 px-2">
+      <div className="flex items-center gap-3 w-28 shrink-0">
+        {glyph}
+        <span className="font-display text-sm text-starlight whitespace-nowrap">{label}</span>
+      </div>
+      <div className="relative flex-1 h-full">
+        {horizonWindow ? (
+          <>
+            <div
+              className="absolute top-1/2 -translate-y-1/2 h-2.5 rounded-full animate-fade-up"
+              style={{
+                left: `${pct(horizonWindow.start, start, end)}%`,
+                width: `${Math.max(0.6, pct(horizonWindow.end, start, end) - pct(horizonWindow.start, start, end))}%`,
+                background: altitudeGradient(altitudeCurve, colorVar, barStart, barEnd),
+              }}
+              title={`Aufgang ${formatTime(horizonWindow.start)} · max. ${horizonWindow.maxAltitudeDeg.toFixed(0)}° Höhe · Untergang ${formatTime(horizonWindow.end)}`}
+            />
+            {riseTransitSet.transit &&
+              riseTransitSet.transit.getTime() >= start &&
+              riseTransitSet.transit.getTime() <= end && (
+                <div
+                  className="absolute top-1/2 -translate-y-1/2 w-px h-4 bg-starlight/50"
+                  style={{ left: `${pct(riseTransitSet.transit, start, end)}%` }}
+                  title={`Kulmination ${formatTime(riseTransitSet.transit)} (${horizonWindow.maxAltitudeDeg.toFixed(0)}°)`}
+                />
+              )}
+          </>
+        ) : (
+          <span className="absolute top-1/2 -translate-y-1/2 text-[11px] text-dusk-dim italic">
+            nicht beobachtbar – {unavailableReason}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function nightRangeLabel(sunset: Date, sunrise: Date): string {
   const fmt = (d: Date) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
   return sunset.toDateString() === sunrise.toDateString()
@@ -47,7 +113,7 @@ function nightRangeLabel(sunset: Date, sunrise: Date): string {
     : `Nacht vom ${fmt(sunset)} auf ${fmt(sunrise)}`
 }
 
-export function NightTimeline({ nightData, liveNow, isLive }: NightTimelineProps) {
+export function NightTimeline({ nightData, moon, liveNow, isLive }: NightTimelineProps) {
   const { twilight, planets } = nightData
   const { sunset, sunrise } = twilight
 
@@ -142,48 +208,39 @@ export function NightTimeline({ nightData, liveNow, isLive }: NightTimelineProps
             )}
 
             <div className="divide-y divide-white/5">
-              {planets.map(({ snapshot, horizonWindow, altitudeCurve, riseTransitSet }) => {
-                const barStart = horizonWindow ? horizonWindow.start.getTime() : 0
-                const barEnd = horizonWindow ? horizonWindow.end.getTime() : 0
-                return (
-                  <div key={snapshot.planet.id} className="relative flex items-center h-12 px-2">
-                    <div className="flex items-center gap-3 w-28 shrink-0">
-                      <PlanetGlyph id={snapshot.planet.id} colorVar={snapshot.planet.colorVar} size={16} />
-                      <span className="font-display text-sm text-starlight whitespace-nowrap">
-                        {snapshot.planet.name}
-                      </span>
-                    </div>
-                    <div className="relative flex-1 h-full">
-                      {horizonWindow ? (
-                        <>
-                          <div
-                            className="absolute top-1/2 -translate-y-1/2 h-2.5 rounded-full animate-fade-up"
-                            style={{
-                              left: `${pct(horizonWindow.start, start, end)}%`,
-                              width: `${Math.max(0.6, pct(horizonWindow.end, start, end) - pct(horizonWindow.start, start, end))}%`,
-                              background: altitudeGradient(altitudeCurve, snapshot.planet.colorVar, barStart, barEnd),
-                            }}
-                            title={`Aufgang ${formatTime(horizonWindow.start)} · max. ${horizonWindow.maxAltitudeDeg.toFixed(0)}° Höhe · Untergang ${formatTime(horizonWindow.end)}`}
-                          />
-                          {riseTransitSet.transit &&
-                            riseTransitSet.transit.getTime() >= start &&
-                            riseTransitSet.transit.getTime() <= end && (
-                              <div
-                                className="absolute top-1/2 -translate-y-1/2 w-px h-4 bg-starlight/50"
-                                style={{ left: `${pct(riseTransitSet.transit, start, end)}%` }}
-                                title={`Kulmination ${formatTime(riseTransitSet.transit)} (${horizonWindow.maxAltitudeDeg.toFixed(0)}°)`}
-                              />
-                            )}
-                        </>
-                      ) : (
-                        <span className="absolute top-1/2 -translate-y-1/2 text-[11px] text-dusk-dim italic">
-                          nicht beobachtbar – {snapshot.nearSun ? REASON_NEAR_SUN : REASON_NEVER_RISES}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+              {planets.map(({ snapshot, horizonWindow, altitudeCurve, riseTransitSet }) => (
+                <TimelineRow
+                  key={snapshot.planet.id}
+                  glyph={<PlanetGlyph id={snapshot.planet.id} colorVar={snapshot.planet.colorVar} size={16} />}
+                  label={snapshot.planet.name}
+                  colorVar={snapshot.planet.colorVar}
+                  horizonWindow={horizonWindow}
+                  altitudeCurve={altitudeCurve}
+                  riseTransitSet={riseTransitSet}
+                  unavailableReason={snapshot.nearSun ? REASON_NEAR_SUN : REASON_NEVER_RISES}
+                  start={start}
+                  end={end}
+                />
+              ))}
+            </div>
+            <div className="border-t border-hairline">
+              <TimelineRow
+                glyph={
+                  <MoonPhaseIcon
+                    size={16}
+                    illuminatedFraction={moon.illuminatedFraction}
+                    waxing={moon.waxing}
+                  />
+                }
+                label="Mond"
+                colorVar="--color-moon"
+                horizonWindow={moon.horizonWindow}
+                altitudeCurve={moon.altitudeCurve}
+                riseTransitSet={moon.riseTransitSet}
+                unavailableReason={REASON_NEVER_RISES}
+                start={start}
+                end={end}
+              />
             </div>
           </div>
 
